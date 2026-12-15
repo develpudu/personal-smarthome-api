@@ -1,5 +1,5 @@
 services:
-  smarthome-api:
+  personal-smarthome-api:
     build: .
     env_file: .env
     ports:

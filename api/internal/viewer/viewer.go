@@ -16,8 +16,8 @@ import (
 	"github.com/pion/rtp/codecs"
 	"github.com/pion/webrtc/v4"
 
-	"smarthome/api/internal/kvs"
-	"smarthome/api/internal/smarthome"
+	"github.com/develpudu/personal-smarthome-api/api/internal/kvs"
+	"github.com/develpudu/personal-smarthome-api/api/internal/smarthome"
 )
 
 // AUWriter recibe access units H264 (lista de NALUs) con su timestamp RTP.

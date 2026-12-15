@@ -14,11 +14,11 @@ import (
 	"sync"
 	"time"
 
-	"smarthome/api/internal/config"
-	"smarthome/api/internal/rtsp"
-	"smarthome/api/internal/smarthome"
-	"smarthome/api/internal/snapshot"
-	"smarthome/api/internal/viewer"
+	"github.com/develpudu/personal-smarthome-api/api/internal/config"
+	"github.com/develpudu/personal-smarthome-api/api/internal/rtsp"
+	"github.com/develpudu/personal-smarthome-api/api/internal/smarthome"
+	"github.com/develpudu/personal-smarthome-api/api/internal/snapshot"
+	"github.com/develpudu/personal-smarthome-api/api/internal/viewer"
 )
 
 // Options configura el servicio.
@@ -228,7 +228,7 @@ func (s *Service) handleHealth(w http.ResponseWriter, _ *http.Request) {
 func (s *Service) handleIndex(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	var b strings.Builder
-	b.WriteString("<!doctype html><html><head><title>smarthome-api</title></head><body><h1>smarthome-api</h1><ul>")
+	b.WriteString("<!doctype html><html><head><title>personal-smarthome-api</title></head><body><h1>personal-smarthome-api</h1><ul>")
 	for _, cam := range s.cameras {
 		h := cam.Health()
 		state := "desconectada"

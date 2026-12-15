@@ -1,4 +1,4 @@
-// smarthome-api: puente entre Personal Smarthome y consumidores locales.
+// personal-smarthome-api: puente entre Personal Smarthome y consumidores locales.
 package main
 
 import (
@@ -14,10 +14,10 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"smarthome/api/internal/config"
-	"smarthome/api/internal/scan"
-	"smarthome/api/internal/smarthome"
-	"smarthome/api/internal/stream"
+	"github.com/develpudu/personal-smarthome-api/api/internal/config"
+	"github.com/develpudu/personal-smarthome-api/api/internal/scan"
+	"github.com/develpudu/personal-smarthome-api/api/internal/smarthome"
+	"github.com/develpudu/personal-smarthome-api/api/internal/stream"
 )
 
 const version = "0.2.0"
@@ -43,7 +43,7 @@ func run(args []string) error {
 	case "stream":
 		return runStream(args)
 	case "version":
-		fmt.Println("smarthome-api", version)
+		fmt.Println("personal-smarthome-api", version)
 		return nil
 	case "help", "-h", "--help":
 		usage()
@@ -55,7 +55,7 @@ func run(args []string) error {
 }
 
 func usage() {
-	fmt.Print(`uso: smarthome-api <comando>
+	fmt.Print(`uso: personal-smarthome-api <comando>
 
 comandos:
   devices [--json] [--category Camera]   lista los dispositivos de la cuenta

@@ -1,4 +1,4 @@
-# smarthome-api
+# personal-smarthome-api
 
 API en Go que conecta con Personal Smarthome (WebRTC/KVS) y expone las cámaras
 como streams RTSP locales, con snapshot JPEG y health check, para Homebridge u
@@ -33,7 +33,8 @@ SMARTHOME_TOKEN=eyJ...
 SMARTHOME_DEVICE_UID=web_...
 ```
 
-Dura ~1 hora; la autorenovación es la fase 6 (pendiente).
+Dura ~1 hora; la autorenovación (fase 6) está planificada en
+[docs/plan-autorenovacion-token.md](../docs/plan-autorenovacion-token.md).
 
 `SMARTHOME_DEVICE_UID` es la cookie `deviceUID` de la web (DevTools →
 Application → Cookies, empieza con `web_`). Sin ese valor `get-device-webrtc`
@@ -43,16 +44,16 @@ responde `PhoneInfoNotExist`.
 
 ```bash
 # dispositivos de la cuenta (MAC, IP local, estado)
-go run ./cmd/smarthome-api devices
+go run ./cmd/personal-smarthome-api devices
 
 # probar puertos locales de cada cámara (554, 8554, 80, 8000)
-go run ./cmd/smarthome-api scan
+go run ./cmd/personal-smarthome-api scan
 
 # transmitir todas las cámaras
-go run ./cmd/smarthome-api stream
+go run ./cmd/personal-smarthome-api stream
 
 # o una sola cámara
-go run ./cmd/smarthome-api stream --mac 185073072E96
+go run ./cmd/personal-smarthome-api stream --mac 185073072E96
 ```
 
 Al iniciar imprime las URLs, por ejemplo:
@@ -120,7 +121,7 @@ El compose usa `.env` para el token y publica 8554/tcp (RTSP), 8080/tcp
 cd api
 go build ./...            # compilar
 go vet ./...              # análisis estático
-go build -o bin/smarthome-api ./cmd/smarthome-api
+go build -o bin/personal-smarthome-api ./cmd/personal-smarthome-api
 ```
 
 `.env` se busca en el directorio de trabajo, así que los comandos se corren
@@ -129,7 +130,7 @@ desde `api/` (o se exportan las variables).
 ## Arquitectura
 
 ```
-[Personal Smarthome BFF + KVS signaling] --WebRTC/SRTP--> [smarthome-api]
+[Personal Smarthome BFF + KVS signaling] --WebRTC/SRTP--> [personal-smarthome-api]
                                                              ├── RTSP :8554/cam/<mac>
                                                              └── HTTP :8080 snapshot + health
 ```

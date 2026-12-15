@@ -1,4 +1,4 @@
-module smarthome/api
+module github.com/develpudu/personal-smarthome-api/api
 
 go 1.27
 
