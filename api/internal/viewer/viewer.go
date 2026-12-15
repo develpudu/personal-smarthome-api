@@ -8,11 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/pion/logging"
 	"github.com/pion/rtp/codecs"
 	"github.com/pion/webrtc/v4"
 
@@ -316,6 +318,11 @@ func splitAnnexB(b []byte) [][]byte {
 func iceSettingEngine() webrtc.SettingEngine {
 	se := webrtc.SettingEngine{}
 	se.SetICETimeouts(10*time.Second, 60*time.Second, 2*time.Second)
+	if os.Getenv("SMARTHOME_PION_DEBUG") != "" {
+		lf := logging.NewDefaultLoggerFactory()
+		lf.DefaultLogLevel = logging.LogLevelDebug
+		se.LoggerFactory = lf
+	}
 	return se
 }
 
@@ -347,17 +354,34 @@ func sdpSummary(sdp string) string {
 			strings.HasPrefix(line, "a=group"):
 			out = append(out, line)
 		case strings.HasPrefix(line, "a=candidate:"):
-			fields := strings.Fields(line)
-			typ, proto := "?", "?"
-			for i, f := range fields {
-				if f == "typ" && i+1 < len(fields) {
-					typ = fields[i+1]
+			f := strings.Fields(line)
+			get := func(i int) string {
+				if i < len(f) {
+					return f[i]
+				}
+				return "?"
+			}
+			typ := "?"
+			for i, x := range f {
+				if x == "typ" && i+1 < len(f) {
+					typ = f[i+1]
 				}
 			}
-			if len(fields) > 2 {
-				proto = fields[2]
+			ip := get(4)
+			fam, masked := "?", ip
+			switch {
+			case strings.Contains(ip, ":"):
+				fam = "v6"
+			case strings.Count(ip, ".") == 3:
+				fam = "v4"
+				parts := strings.Split(ip, ".")
+				masked = parts[0] + "." + parts[1] + ".x.x"
 			}
-			out = append(out, "cand:"+typ+"/"+proto)
+			out = append(out, fmt.Sprintf("cand:%s/%s/%s prio=%s %s %s:%s", typ, get(2), get(1), get(3), fam, masked, get(5)))
+		case strings.HasPrefix(line, "a=ice-ufrag"):
+			out = append(out, fmt.Sprintf("ufrag(len=%d)", len(strings.TrimPrefix(line, "a=ice-ufrag:"))))
+		case strings.HasPrefix(line, "a=ice-pwd"):
+			out = append(out, "pwd(presente)")
 		}
 	}
 	return strings.Join(out, " | ")
