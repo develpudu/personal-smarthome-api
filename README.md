@@ -136,6 +136,15 @@ Desde la raíz del repo:
 docker compose up -d --build
 ```
 
+O con la imagen publicada:
+
+```bash
+docker run -d --name personal-smarthome-api \
+  --env-file api/.env \
+  -p 8554:8554 -p 8080:8080 \
+  ghcr.io/develpudu/personal-smarthome-api:0.2.0
+```
+
 El compose usa `api/.env` para el token y publica 8554/tcp (RTSP) y 8080/tcp
 (snapshot/health).
 

@@ -1,0 +1,39 @@
+# Changelog
+
+Todos los cambios notables de este proyecto se documentan acá.
+El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
+y el versionado [SemVer](https://semver.org/lang/es/).
+
+## [0.2.0] - 2026-12-15
+
+Primera release pública.
+
+### Agregado
+
+- CLI `personal-smarthome-api` con comandos `devices`, `scan`, `stream` y `version`.
+- Cliente del BFF de Personal Smarthome (`device-list`, `get-device-webrtc`).
+- Signaling JSON de Kinesis Video Streams WebRTC sobre WebSocket
+  (`SDP_OFFER`/`SDP_ANSWER`/`ICE_CANDIDATE`).
+- Viewer WebRTC (pion) con reconexión automática y extracción de H264.
+- Servidor RTSP (gortsplib) multi-cámara y multi-cliente, con un path por MAC.
+- Snapshot JPEG vía ffmpeg con caché y endpoint `/healthz`.
+- Fallback de ICE a TURN sobre TLS/TCP (`SMARTHOME_ICE_MODE=auto|all|tls`).
+- Descubrimiento de puertos locales por cámara con `scan`.
+- Configuración de Homebridge (`homebridge-camera-ffmpeg`) documentada.
+- `Dockerfile`, `docker-compose.yml` e imagen publicada en GHCR.
+
+### Cambiado
+
+- RTSP solo sobre TCP (interleaved); se descartó UDP por pérdida de paquetes.
+- Los paths RTSP aceptan la MAC en mayúsculas o minúsculas.
+
+### Limitaciones conocidas
+
+- Token manual: la autorenovación es la fase 6 (plan en
+  `docs/plan-autorenovacion-token.md`).
+- La sesión WebRTC contra la nube puede tardar en establecerse o fallar en
+  algún intento; el servicio reintenta solo.
+- Solo video H264; el audio no se reenvía.
+- Sin autenticación en el RTSP local (pensado para LAN).
+
+[0.2.0]: https://github.com/develpudu/personal-smarthome-api/releases/tag/v0.2.0
