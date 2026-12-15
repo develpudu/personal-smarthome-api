@@ -3,6 +3,7 @@ package rtsp
 import (
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -125,18 +126,16 @@ type Server struct {
 	streams map[string]*CameraStream
 }
 
-// NewServer crea el servidor RTSP. rtpAddr y rtcpAddr habilitan el
-// transporte UDP (opcional para clientes como VLC).
-func NewServer(rtspAddr, rtpAddr, rtcpAddr string, log *slog.Logger) *Server {
+// NewServer crea el servidor RTSP. Solo soporta RTSP over TCP (interleaved):
+// el transporte UDP se descartó por ser poco confiable en redes domésticas.
+func NewServer(rtspAddr string, log *slog.Logger) *Server {
 	s := &Server{
 		log:     log,
 		streams: make(map[string]*CameraStream),
 	}
 	s.inner = &gortsplib.Server{
-		RTSPAddress:    rtspAddr,
-		UDPRTPAddress:  rtpAddr,
-		UDPRTCPAddress: rtcpAddr,
-		Handler:        s,
+		RTSPAddress: rtspAddr,
+		Handler:     s,
 	}
 	return s
 }
@@ -145,14 +144,15 @@ func NewServer(rtspAddr, rtpAddr, rtcpAddr string, log *slog.Logger) *Server {
 func (s *Server) Register(cs *CameraStream) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.streams[cs.Path] = cs
+	s.streams[strings.ToLower(normalizePath(cs.Path))] = cs
 }
 
-// Lookup busca un stream por path.
+// Lookup busca un stream por path. El nombre de cámara (MAC) no distingue
+// mayúsculas: /cam/185073072E96 y /cam/185073072e96 son el mismo stream.
 func (s *Server) Lookup(path string) (*CameraStream, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	cs, ok := s.streams[path]
+	cs, ok := s.streams[strings.ToLower(normalizePath(path))]
 	return cs, ok
 }
 
@@ -190,12 +190,12 @@ func (s *Server) OnDescribe(ctx *gortsplib.ServerHandlerOnDescribeCtx) (*base.Re
 		s.log.Warn("RTSP: DESCRIBE de path desconocido", "path", ctx.Path)
 		return &base.Response{StatusCode: base.StatusNotFound}, nil, nil
 	}
-	s.log.Info("RTSP: cliente conectado", "path", path)
+	s.log.Info("RTSP: cliente conectado", "path", cs.Path)
 	return &base.Response{StatusCode: base.StatusOK}, cs.Stream, nil
 }
 
 func (s *Server) OnSetup(ctx *gortsplib.ServerHandlerOnSetupCtx) (*base.Response, *gortsplib.ServerStream, error) {
-	cs, ok := s.Lookup(normalizePath(ctx.Path))
+	cs, ok := s.Lookup(ctx.Path)
 	if !ok {
 		return &base.Response{StatusCode: base.StatusNotFound}, nil, nil
 	}

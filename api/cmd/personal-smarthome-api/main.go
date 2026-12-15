@@ -213,9 +213,7 @@ func runStream(args []string) error {
 	fs := flag.NewFlagSet("stream", flag.ExitOnError)
 	var macs macList
 	fs.Var(&macs, "mac", "MAC de la cámara (repetible). Sin --mac se transmiten todas")
-	rtspAddr := fs.String("rtsp", ":8554", "dirección del servidor RTSP")
-	rtpAddr := fs.String("rtp", ":8000", "puerto RTP UDP")
-	rtcpAddr := fs.String("rtcp", ":8001", "puerto RTCP UDP")
+	rtspAddr := fs.String("rtsp", ":8554", "dirección del servidor RTSP (TCP)")
 	httpAddr := fs.String("http", ":8080", "dirección HTTP (snapshot y health)")
 	ffmpegPath := fs.String("ffmpeg", "ffmpeg", "binario ffmpeg")
 	snapshotTTL := fs.Duration("snapshot-ttl", time.Second, "caché del snapshot")
@@ -242,8 +240,6 @@ func runStream(args []string) error {
 
 	svc := stream.New(cfg, stream.Options{
 		RTSPAddr:    *rtspAddr,
-		RTPAddr:     *rtpAddr,
-		RTCPAddr:    *rtcpAddr,
 		HTTPAddr:    *httpAddr,
 		FFmpegPath:  *ffmpegPath,
 		SnapshotTTL: *snapshotTTL,

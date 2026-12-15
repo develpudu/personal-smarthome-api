@@ -24,8 +24,6 @@ import (
 // Options configura el servicio.
 type Options struct {
 	RTSPAddr    string
-	RTPAddr     string
-	RTCPAddr    string
 	HTTPAddr    string
 	FFmpegPath  string
 	SnapshotTTL time.Duration
@@ -78,13 +76,12 @@ type Service struct {
 // New crea el servicio.
 func New(cfg config.Config, opts Options, log *slog.Logger) *Service {
 	return &Service{
-		cfg:    cfg,
-		opts:   opts,
-		log:    log,
-		client: smarthome.NewClient(cfg.BaseURL, cfg.Token, cfg.DeviceUID),
-		rtspSrv: rtsp.NewServer(opts.RTSPAddr, opts.RTPAddr, opts.RTCPAddr,
-			log.With("component", "rtsp")),
-		bySlug: make(map[string]*Camera),
+		cfg:     cfg,
+		opts:    opts,
+		log:     log,
+		client:  smarthome.NewClient(cfg.BaseURL, cfg.Token, cfg.DeviceUID),
+		rtspSrv: rtsp.NewServer(opts.RTSPAddr, log.With("component", "rtsp")),
+		bySlug:  make(map[string]*Camera),
 	}
 }
 
@@ -117,7 +114,7 @@ func (s *Service) initCamera(cam *Camera) error {
 	cam.RTSPURL = fmt.Sprintf("rtsp://127.0.0.1:%s/%s", portOf(s.opts.RTSPAddr), cam.Path)
 	cam.snap = snapshot.New(cam.RTSPURL, s.opts.FFmpegPath, s.opts.SnapshotTTL)
 
-	cam.viewer = viewer.New(s.client, cam.Device.MAC, cs,
+	cam.viewer = viewer.New(s.client, cam.Device.MAC, cs, s.cfg.ICEMode,
 		s.log.With("camera", cam.Device.Nickname, "mac", cam.Device.MAC),
 		func(st viewer.State) {
 			cam.mu.Lock()

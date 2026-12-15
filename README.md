@@ -78,9 +78,17 @@ http://127.0.0.1:8080/snapshot/185073072e96.jpg
 http://127.0.0.1:8080/healthz
 ```
 
-Puertos por defecto: RTSP `:8554` (RTP `:8000`, RTCP `:8001`) y HTTP `:8080`.
-Se pueden cambiar con `--rtsp`, `--rtp`, `--rtcp`, `--http`. Otros flags:
+Puertos por defecto: RTSP `:8554` (TCP interleaved) y HTTP `:8080`.
+Se pueden cambiar con `--rtsp` y `--http`. Otros flags:
 `--ffmpeg` (binario) y `--snapshot-ttl` (caché del JPEG, 1s por defecto).
+
+Si la red bloquea UDP hacia los servidores TURN, el cliente reintenta forzando
+TURN sobre TLS/TCP (lo mismo que hace Chrome). Se controla con
+`SMARTHOME_ICE_MODE`:
+
+- `auto` (default): primer intento con todos los transportes, siguientes solo TLS/TCP.
+- `all`: siempre todos los transportes.
+- `tls`: siempre TURN sobre TLS/TCP.
 
 ### Verificar el stream
 
@@ -128,8 +136,8 @@ Desde la raíz del repo:
 docker compose up -d --build
 ```
 
-El compose usa `api/.env` para el token y publica 8554/tcp (RTSP), 8080/tcp
-(snapshot/health) y 8000-8001/udp.
+El compose usa `api/.env` para el token y publica 8554/tcp (RTSP) y 8080/tcp
+(snapshot/health).
 
 ## Desarrollo
 
@@ -177,6 +185,7 @@ desde `api/` (o se exportan las variables).
   del lado del master vía signaling: la conexión depende de los candidatos del
   SDP y de los relays TURN.
 - Token manual, sin autorenovación.
+- RTSP solo sobre TCP (interleaved); UDP se descartó por pérdida de paquetes con buffers chicos.
 - Sin autenticación en el RTSP local (pensado para LAN).
 - Las cámaras no exponen RTSP/ONVIF local (probado con `scan`); el video sale
   por WebRTC desde la nube.

@@ -8,6 +8,6 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/personal-smarthome
 FROM alpine:3.22
 RUN apk add --no-cache ca-certificates ffmpeg tzdata
 COPY --from=build /out/personal-smarthome-api /usr/local/bin/personal-smarthome-api
-EXPOSE 8554 8080 8000/udp 8001/udp
+EXPOSE 8554 8080
 ENTRYPOINT ["personal-smarthome-api"]
 CMD ["stream"]

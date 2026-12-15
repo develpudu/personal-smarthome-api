@@ -39,21 +39,25 @@ type Viewer struct {
 	client  *smarthome.Client
 	mac     string
 	writer  AUWriter
+	iceMode string
 	log     *slog.Logger
 	onState func(State)
 }
 
 // New crea un viewer para la cámara indicada.
-func New(client *smarthome.Client, mac string, writer AUWriter, log *slog.Logger, onState func(State)) *Viewer {
-	return &Viewer{client: client, mac: mac, writer: writer, log: log, onState: onState}
+// iceMode: "auto" (default), "all" o "tls".
+func New(client *smarthome.Client, mac string, writer AUWriter, iceMode string, log *slog.Logger, onState func(State)) *Viewer {
+	return &Viewer{client: client, mac: mac, writer: writer, iceMode: iceMode, log: log, onState: onState}
 }
 
 // Run se conecta y reconecta hasta que el contexto se cancele.
 func (v *Viewer) Run(ctx context.Context) {
 	backoff := 2 * time.Second
+	attempt := 0
 	for ctx.Err() == nil {
+		attempt++
 		start := time.Now()
-		err := v.connect(ctx)
+		err := v.connect(ctx, attempt)
 		if ctx.Err() != nil {
 			return
 		}
@@ -61,7 +65,7 @@ func (v *Viewer) Run(ctx context.Context) {
 		if time.Since(start) > time.Minute {
 			backoff = 2 * time.Second
 		}
-		v.log.Warn("stream desconectado, reintentando", "error", err, "backoff", backoff)
+		v.log.Warn("stream desconectado, reintentando", "error", err, "backoff", backoff, "attempt", attempt)
 		select {
 		case <-ctx.Done():
 			return
@@ -73,13 +77,27 @@ func (v *Viewer) Run(ctx context.Context) {
 	}
 }
 
+// useTLSOnly decide el transporte TURN del intento actual.
+// En "auto" el primero usa todo y los siguientes fuerzan TLS/TCP,
+// que es lo que suele funcionar cuando UDP 443 está bloqueado.
+func (v *Viewer) useTLSOnly(attempt int) bool {
+	switch v.iceMode {
+	case "tls":
+		return true
+	case "all", "udp":
+		return false
+	default:
+		return attempt > 1
+	}
+}
+
 func (v *Viewer) report(st State) {
 	if v.onState != nil {
 		v.onState(st)
 	}
 }
 
-func (v *Viewer) connect(ctx context.Context) error {
+func (v *Viewer) connect(ctx context.Context, attempt int) error {
 	data, err := v.client.DeviceWebRTC(ctx, v.mac)
 	if err != nil {
 		return fmt.Errorf("get-device-webrtc: %w", err)
@@ -94,8 +112,12 @@ func (v *Viewer) connect(ctx context.Context) error {
 	}
 	defer ws.Close()
 
+	tlsOnly := v.useTLSOnly(attempt)
+	if tlsOnly {
+		v.log.Info("ICE: forzando TURN sobre TLS/TCP", "attempt", attempt)
+	}
 	pc, err := webrtc.NewAPI(webrtc.WithSettingEngine(iceSettingEngine())).
-		NewPeerConnection(webrtc.Configuration{ICEServers: buildICEServers(data.ICEURI)})
+		NewPeerConnection(webrtc.Configuration{ICEServers: buildICEServers(data.ICEURI, tlsOnly)})
 	if err != nil {
 		return fmt.Errorf("creando PeerConnection: %w", err)
 	}
@@ -326,14 +348,27 @@ func iceSettingEngine() webrtc.SettingEngine {
 	return se
 }
 
-func buildICEServers(ice smarthome.ICEURI) []webrtc.ICEServer {
+func buildICEServers(ice smarthome.ICEURI, tlsOnly bool) []webrtc.ICEServer {
 	var servers []webrtc.ICEServer
 	if ice.STUNURI != "" {
 		servers = append(servers, webrtc.ICEServer{URLs: []string{ice.STUNURI}})
 	}
 	for _, turn := range ice.TURNURIList {
+		urls := []string(turn.URIs)
+		if tlsOnly {
+			var filtered []string
+			for _, u := range urls {
+				if strings.HasPrefix(u, "turns:") {
+					filtered = append(filtered, u)
+				}
+			}
+			urls = filtered
+		}
+		if len(urls) == 0 {
+			continue
+		}
 		servers = append(servers, webrtc.ICEServer{
-			URLs:       turn.URIs,
+			URLs:       urls,
 			Username:   turn.Username,
 			Credential: turn.Password,
 		})

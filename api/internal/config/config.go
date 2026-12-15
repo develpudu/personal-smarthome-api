@@ -16,6 +16,7 @@ type Config struct {
 	Token     string
 	BaseURL   string
 	DeviceUID string
+	ICEMode   string
 }
 
 // Load lee .env (si existe) y luego las variables de entorno.
@@ -27,6 +28,7 @@ func Load() Config {
 		Token:     os.Getenv("SMARTHOME_TOKEN"),
 		BaseURL:   os.Getenv("SMARTHOME_BASE_URL"),
 		DeviceUID: os.Getenv("SMARTHOME_DEVICE_UID"),
+		ICEMode:   strings.ToLower(os.Getenv("SMARTHOME_ICE_MODE")),
 	}
 	if cfg.BaseURL == "" {
 		cfg.BaseURL = DefaultBaseURL
