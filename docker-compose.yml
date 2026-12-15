@@ -1,7 +1,7 @@
 services:
   personal-smarthome-api:
     build: .
-    env_file: .env
+    env_file: api/.env
     ports:
       - "8554:8554"   # RTSP
       - "8080:8080"   # snapshot + health

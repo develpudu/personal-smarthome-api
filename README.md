@@ -6,6 +6,16 @@ cualquier otro consumidor (VLC, NVR, Frigate, Scrypted, Home Assistant, etc.).
 
 Estado: fases 1–5 implementadas. Autorenovación del token (fase 6) pendiente.
 
+## Estructura
+
+```
+.
+├── Dockerfile / docker-compose.yml   # despliegue del proyecto
+├── docs/                            # planes y notas
+├── api/                             # módulo Go (código, go.mod, .env)
+└── LICENSE
+```
+
 ## Requisitos
 
 - Go 1.27+ (standalone) o Docker
@@ -21,11 +31,11 @@ const t = (await (await fetch('/api/auth/session')).json()).token
 copy(t)
 ```
 
-Guardalo en `.env` (nunca lo commitees):
+Guardalo en `api/.env` (nunca lo commitees):
 
 ```bash
-cp .env.sample .env
-chmod 600 .env
+cp api/.env.sample api/.env
+chmod 600 api/.env
 ```
 
 ```
@@ -34,7 +44,7 @@ SMARTHOME_DEVICE_UID=web_...
 ```
 
 Dura ~1 hora; la autorenovación (fase 6) está planificada en
-[docs/plan-autorenovacion-token.md](../docs/plan-autorenovacion-token.md).
+[docs/plan-autorenovacion-token.md](docs/plan-autorenovacion-token.md).
 
 `SMARTHOME_DEVICE_UID` es la cookie `deviceUID` de la web (DevTools →
 Application → Cookies, empieza con `web_`). Sin ese valor `get-device-webrtc`
@@ -42,7 +52,11 @@ responde `PhoneInfoNotExist`.
 
 ## Uso
 
+Los comandos Go se corren desde `api/`:
+
 ```bash
+cd api
+
 # dispositivos de la cuenta (MAC, IP local, estado)
 go run ./cmd/personal-smarthome-api devices
 
@@ -108,11 +122,13 @@ Reemplazá `192.168.1.10` por la IP del equipo donde corre esta API.
 
 ## Docker
 
+Desde la raíz del repo:
+
 ```bash
 docker compose up -d --build
 ```
 
-El compose usa `.env` para el token y publica 8554/tcp (RTSP), 8080/tcp
+El compose usa `api/.env` para el token y publica 8554/tcp (RTSP), 8080/tcp
 (snapshot/health) y 8000-8001/udp.
 
 ## Desarrollo
@@ -167,4 +183,4 @@ desde `api/` (o se exportan las variables).
 
 ## Licencia
 
-MIT. Ver [LICENSE](../LICENSE).
+MIT. Ver [LICENSE](LICENSE).
