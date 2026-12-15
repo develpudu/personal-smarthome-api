@@ -23,13 +23,14 @@ copy(t)
 
 Guardalo en `.env` (nunca lo commitees):
 
+```bash
+cp .env.sample .env
+chmod 600 .env
+```
+
 ```
 SMARTHOME_TOKEN=eyJ...
 SMARTHOME_DEVICE_UID=web_...
-```
-
-```bash
-chmod 600 .env
 ```
 
 Dura ~1 hora; la autorenovación es la fase 6 (pendiente).
@@ -162,3 +163,7 @@ desde `api/` (o se exportan las variables).
 - Sin autenticación en el RTSP local (pensado para LAN).
 - Las cámaras no exponen RTSP/ONVIF local (probado con `scan`); el video sale
   por WebRTC desde la nube.
+
+## Licencia
+
+MIT. Ver [LICENSE](../LICENSE).
