@@ -1,0 +1,155 @@
+# smarthome-api
+
+API en Go que conecta con Personal Smarthome (WebRTC/KVS) y expone las cámaras
+como streams RTSP locales, con snapshot JPEG y health check, para Homebridge u
+cualquier otro consumidor (VLC, NVR, Frigate, Scrypted, Home Assistant, etc.).
+
+Estado: fases 1–5 implementadas. Autorenovación del token (fase 6) pendiente.
+
+## Requisitos
+
+- Go 1.27+ (standalone) o Docker
+- ffmpeg (snapshots)
+
+## Token
+
+El BFF de Smarthome requiere el header `H-AccessToken`. Se obtiene de la sesión
+web logueada, en DevTools (F12) de `web.smarthome.personal.com.ar`:
+
+```js
+const t = (await (await fetch('/api/auth/session')).json()).token
+copy(t)
+```
+
+Guardalo en `.env` (nunca lo commitees):
+
+```
+SMARTHOME_TOKEN=eyJ...
+SMARTHOME_DEVICE_UID=web_...
+```
+
+```bash
+chmod 600 .env
+```
+
+Dura ~1 hora; la autorenovación es la fase 6 (pendiente).
+
+`SMARTHOME_DEVICE_UID` es la cookie `deviceUID` de la web (DevTools →
+Application → Cookies, empieza con `web_`). Sin ese valor `get-device-webrtc`
+responde `PhoneInfoNotExist`.
+
+## Uso
+
+```bash
+# dispositivos de la cuenta (MAC, IP local, estado)
+go run ./cmd/smarthome-api devices
+
+# probar puertos locales de cada cámara (554, 8554, 80, 8000)
+go run ./cmd/smarthome-api scan
+
+# transmitir todas las cámaras
+go run ./cmd/smarthome-api stream
+
+# o una sola cámara
+go run ./cmd/smarthome-api stream --mac 185073072E96
+```
+
+Al iniciar imprime las URLs, por ejemplo:
+
+```
+rtsp://127.0.0.1:8554/cam/185073072e96
+http://127.0.0.1:8080/snapshot/185073072e96.jpg
+http://127.0.0.1:8080/healthz
+```
+
+Puertos por defecto: RTSP `:8554` (RTP `:8000`, RTCP `:8001`) y HTTP `:8080`.
+Se pueden cambiar con `--rtsp`, `--rtp`, `--rtcp`, `--http`. Otros flags:
+`--ffmpeg` (binario) y `--snapshot-ttl` (caché del JPEG, 1s por defecto).
+
+### Verificar el stream
+
+```bash
+ffprobe -rtsp_transport tcp rtsp://127.0.0.1:8554/cam/185073072e96
+ffplay  -rtsp_transport tcp rtsp://127.0.0.1:8554/cam/185073072e96   # o VLC
+curl -o snap.jpg http://127.0.0.1:8080/snapshot/185073072e96.jpg
+```
+
+Validado con la cámara Patio: H264 1920x1080 @ 20 fps por RTSP y snapshot JPEG
+1920x1080.
+
+## Homebridge
+
+Con `homebridge-camera-ffmpeg`:
+
+```json
+{
+  "platform": "Camera-ffmpeg",
+  "cameras": [
+    {
+      "name": "Patio",
+      "videoConfig": {
+        "source": "-rtsp_transport tcp -i rtsp://192.168.1.10:8554/cam/185073072e96",
+        "stillImageSource": "-i http://192.168.1.10:8080/snapshot/185073072e96.jpg",
+        "maxStreams": 2,
+        "maxWidth": 1920,
+        "maxHeight": 1080,
+        "maxFPS": 15,
+        "vcodec": "copy",
+        "audio": false
+      }
+    }
+  ]
+}
+```
+
+Reemplazá `192.168.1.10` por la IP del equipo donde corre esta API.
+
+## Docker
+
+```bash
+docker compose up -d --build
+```
+
+El compose usa `.env` para el token y publica 8554/tcp (RTSP), 8080/tcp
+(snapshot/health) y 8000-8001/udp.
+
+## Desarrollo
+
+```bash
+cd api
+go build ./...            # compilar
+go vet ./...              # análisis estático
+go build -o bin/smarthome-api ./cmd/smarthome-api
+```
+
+`.env` se busca en el directorio de trabajo, así que los comandos se corren
+desde `api/` (o se exportan las variables).
+
+## Arquitectura
+
+```
+[Personal Smarthome BFF + KVS signaling] --WebRTC/SRTP--> [smarthome-api]
+                                                             ├── RTSP :8554/cam/<mac>
+                                                             └── HTTP :8080 snapshot + health
+```
+
+- `internal/smarthome`: cliente del BFF (device-list, get-device-webrtc).
+- `internal/kvs`: signaling JSON sobre WebSocket (SDP_OFFER/ANSWER, ICE).
+- `internal/viewer`: PeerConnection pion, extrae H264 y arma access units.
+- `internal/rtsp`: servidor RTSP (gortsplib) y track H264.
+- `internal/snapshot`: JPEG vía ffmpeg con caché.
+- `internal/scan`: prueba de puertos TCP en la IP local de cada cámara.
+- `internal/stream`: orquesta cámaras, HTTP y health.
+
+## Limitaciones actuales
+
+- Solo video H264 (el audio Opus no se reenvía; HomeKit necesita AAC).
+- Si la cámara entregara H265 habría que transcodificar (hoy se rechaza).
+- La sesión WebRTC contra el cloud puede tardar en establecerse o fallar en
+  algún intento; el servicio reintenta solo con backoff. No hay candidatos ICE
+  del lado del master vía signaling: la conexión depende de los candidatos del
+  SDP y de los relays TURN.
+- Token manual, sin autorenovación.
+- Sin autenticación en el RTSP local (pensado para LAN).
+- Las cámaras no exponen RTSP/ONVIF local (probado con `scan`); el video sale
+  por WebRTC desde la nube.
