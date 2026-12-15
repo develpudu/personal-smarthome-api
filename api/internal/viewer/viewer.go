@@ -92,7 +92,8 @@ func (v *Viewer) connect(ctx context.Context) error {
 	}
 	defer ws.Close()
 
-	pc, err := webrtc.NewPeerConnection(webrtc.Configuration{ICEServers: buildICEServers(data.ICEURI)})
+	pc, err := webrtc.NewAPI(webrtc.WithSettingEngine(iceSettingEngine())).
+		NewPeerConnection(webrtc.Configuration{ICEServers: buildICEServers(data.ICEURI)})
 	if err != nil {
 		return fmt.Errorf("creando PeerConnection: %w", err)
 	}
@@ -308,6 +309,14 @@ func splitAnnexB(b []byte) [][]byte {
 		b = b[j+3:]
 	}
 	return out
+}
+
+// iceSettingEngine da más margen a ICE: el master de la cámara puede tardar
+// en responder y las checks via TURN son lentas.
+func iceSettingEngine() webrtc.SettingEngine {
+	se := webrtc.SettingEngine{}
+	se.SetICETimeouts(10*time.Second, 60*time.Second, 2*time.Second)
+	return se
 }
 
 func buildICEServers(ice smarthome.ICEURI) []webrtc.ICEServer {

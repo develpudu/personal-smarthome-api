@@ -141,6 +141,15 @@ desde `api/` (o se exportan las variables).
 - `internal/scan`: prueba de puertos TCP en la IP local de cada cámara.
 - `internal/stream`: orquesta cámaras, HTTP y health.
 
+## Troubleshooting
+
+- `PhoneInfoNotExist`: falta `SMARTHOME_DEVICE_UID` o no es la cookie `deviceUID` de la web (`web_...`).
+- `token inválido o vencido`: regenerar `SMARTHOME_TOKEN` desde la web.
+- ffprobe devuelve 404: el path usa la MAC en minúsculas (`/cam/185073072e96`).
+- Una cámara no conecta (`/healthz` sin `connected`): el servicio reintenta solo.
+  Verificá que la cámara se vea en la web de Smarthome; la sesión ICE contra el
+  master puede fallar por límites del cloud o del número de espectadores.
+
 ## Limitaciones actuales
 
 - Solo video H264 (el audio Opus no se reenvía; HomeKit necesita AAC).
