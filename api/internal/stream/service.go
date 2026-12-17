@@ -3,6 +3,7 @@ package stream
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/develpudu/personal-smarthome-api/api/internal/config"
+	"github.com/develpudu/personal-smarthome-api/api/internal/auth"
 	"github.com/develpudu/personal-smarthome-api/api/internal/rtsp"
 	"github.com/develpudu/personal-smarthome-api/api/internal/smarthome"
 	"github.com/develpudu/personal-smarthome-api/api/internal/snapshot"
@@ -27,6 +28,10 @@ type Options struct {
 	HTTPAddr    string
 	FFmpegPath  string
 	SnapshotTTL time.Duration
+	ICEMode     string
+	AuthSource  auth.Source
+	TokenSink   *auth.MemorySource
+	LocalAPIKey string
 }
 
 // Health es el estado visible de una cámara.
@@ -61,7 +66,6 @@ func (c *Camera) Health() Health {
 
 // Service contiene todas las cámaras y los servidores locales.
 type Service struct {
-	cfg  config.Config
 	opts Options
 	log  *slog.Logger
 
@@ -74,12 +78,11 @@ type Service struct {
 }
 
 // New crea el servicio.
-func New(cfg config.Config, opts Options, log *slog.Logger) *Service {
+func New(client *smarthome.Client, opts Options, log *slog.Logger) *Service {
 	return &Service{
-		cfg:     cfg,
 		opts:    opts,
 		log:     log,
-		client:  smarthome.NewClient(cfg.BaseURL, cfg.Token, cfg.DeviceUID),
+		client:  client,
 		rtspSrv: rtsp.NewServer(opts.RTSPAddr, log.With("component", "rtsp")),
 		bySlug:  make(map[string]*Camera),
 	}
@@ -114,7 +117,7 @@ func (s *Service) initCamera(cam *Camera) error {
 	cam.RTSPURL = fmt.Sprintf("rtsp://127.0.0.1:%s/%s", portOf(s.opts.RTSPAddr), cam.Path)
 	cam.snap = snapshot.New(cam.RTSPURL, s.opts.FFmpegPath, s.opts.SnapshotTTL)
 
-	cam.viewer = viewer.New(s.client, cam.Device.MAC, cs, s.cfg.ICEMode,
+	cam.viewer = viewer.New(s.client, cam.Device.MAC, cs, s.opts.ICEMode,
 		s.log.With("camera", cam.Device.Nickname, "mac", cam.Device.MAC),
 		func(st viewer.State) {
 			cam.mu.Lock()
@@ -156,6 +159,7 @@ func (s *Service) Run(ctx context.Context) error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.handleHealth)
 	mux.HandleFunc("GET /snapshot/{name}", s.handleSnapshot)
+	mux.HandleFunc("/auth/token", s.handleAuthToken)
 	mux.HandleFunc("GET /{$}", s.handleIndex)
 
 	s.httpSrv = &http.Server{
@@ -219,7 +223,76 @@ func (s *Service) handleHealth(w http.ResponseWriter, _ *http.Request) {
 		})
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "cameras": out})
+	authInfo := map[string]any{}
+	if s.opts.AuthSource != nil {
+		authInfo["source"] = s.opts.AuthSource.Describe()
+		if exp := s.opts.AuthSource.Expiry(); !exp.IsZero() {
+			authInfo["expiresAt"] = exp
+		}
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "auth": authInfo, "cameras": out})
+}
+
+// handleAuthToken permite inyectar un token en caliente (bookmarklet).
+func (s *Service) handleAuthToken(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Access-Control-Allow-Origin", "https://web.smarthome.personal.com.ar")
+	w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+	w.Header().Set("Vary", "Origin")
+
+	if r.Method == http.MethodOptions {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if r.Method != http.MethodPost {
+		http.Error(w, "método no permitido", http.StatusMethodNotAllowed)
+		return
+	}
+	if !isLocalAddr(r.RemoteAddr) {
+		http.Error(w, "solo loopback/LAN", http.StatusForbidden)
+		return
+	}
+	if s.opts.LocalAPIKey != "" {
+		got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if subtle.ConstantTimeCompare([]byte(got), []byte(s.opts.LocalAPIKey)) != 1 {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+	}
+	if s.opts.TokenSink == nil {
+		http.Error(w, "no disponible", http.StatusNotFound)
+		return
+	}
+
+	var body struct {
+		Token string `json:"token"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil || strings.TrimSpace(body.Token) == "" {
+		http.Error(w, `body inválido: se espera {"token":"..."}`, http.StatusBadRequest)
+		return
+	}
+	token := strings.TrimSpace(body.Token)
+	s.opts.TokenSink.Set(token)
+	s.log.Info("token actualizado vía POST /auth/token")
+
+	resp := map[string]any{"ok": true}
+	if exp := auth.Expiry(token); !exp.IsZero() {
+		resp["expiresAt"] = exp
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(resp)
+}
+
+func isLocalAddr(remote string) bool {
+	host, _, err := net.SplitHostPort(remote)
+	if err != nil {
+		host = remote
+	}
+	ip := net.ParseIP(host)
+	if ip == nil {
+		return false
+	}
+	return ip.IsLoopback() || ip.IsPrivate()
 }
 
 func (s *Service) handleIndex(w http.ResponseWriter, _ *http.Request) {

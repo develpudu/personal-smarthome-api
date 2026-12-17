@@ -21,6 +21,9 @@ Estado: fases 1–5 implementadas. Autorenovación del token (fase 6) pendiente.
 - Go 1.27+ (standalone) o Docker
 - ffmpeg (snapshots)
 
+En cada release hay binarios para macOS, Linux y Windows (amd64/arm64), además
+de la imagen Docker `ghcr.io/develpudu/personal-smarthome-api`.
+
 ## Token
 
 El BFF de Smarthome requiere el header `H-AccessToken`. Se obtiene de la sesión
@@ -43,12 +46,35 @@ SMARTHOME_TOKEN=eyJ...
 SMARTHOME_DEVICE_UID=web_...
 ```
 
-Dura ~1 hora; la autorenovación (fase 6) está planificada en
-[docs/plan-autorenovacion-token.md](docs/plan-autorenovacion-token.md).
+Dura ~1 hora; podés renovarlo a mano desde la web o configurar la
+autorenovación (ver abajo).
 
 `SMARTHOME_DEVICE_UID` es la cookie `deviceUID` de la web (DevTools →
 Application → Cookies, empieza con `web_`). Sin ese valor `get-device-webrtc`
 responde `PhoneInfoNotExist`.
+
+### Autorenovación (opcional)
+
+Si configurás la cookie de sesión de NextAuth (httpOnly), la API consulta
+`/api/auth/session` y renueva el token sola cuando el BFF lo rechaza. No se
+descarta el token por su `exp`: se usa hasta que deja de servir.
+
+```
+SMARTHOME_SESSION_COOKIE=...   # cookie __Secure-next-auth.session-token
+# SMARTHOME_WEB_URL=https://web.smarthome.personal.com.ar
+```
+
+También podés inyectar un token en caliente, sin reiniciar el servicio. Desde
+la consola de la web o como bookmarklet:
+
+```js
+javascript:(async()=>{const t=(await(await fetch('/api/auth/session')).json()).token;
+fetch('http://127.0.0.1:8080/auth/token',{method:'POST',
+headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t})})})()
+```
+
+`POST /auth/token` solo acepta conexiones de loopback o LAN; si definís
+`SMARTHOME_LOCAL_API_KEY`, exige `Authorization: Bearer <clave>`.
 
 ## Uso
 
@@ -193,7 +219,8 @@ desde `api/` (o se exportan las variables).
   algún intento; el servicio reintenta solo con backoff. No hay candidatos ICE
   del lado del master vía signaling: la conexión depende de los candidatos del
   SDP y de los relays TURN.
-- Token manual, sin autorenovación.
+- Token manual con vencimiento ~1 h; con `SMARTHOME_SESSION_COOKIE` se renueva
+  solo mientras la cookie siga vigente.
 - RTSP solo sobre TCP (interleaved); UDP se descartó por pérdida de paquetes con buffers chicos.
 - Sin autenticación en el RTSP local (pensado para LAN).
 - Las cámaras no exponen RTSP/ONVIF local (probado con `scan`); el video sale

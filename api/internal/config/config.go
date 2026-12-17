@@ -11,12 +11,18 @@ import (
 // DefaultBaseURL es el BFF de Personal Smarthome.
 const DefaultBaseURL = "https://web.smarthome.personal.com.ar/bffapi/smart-home"
 
+// DefaultWebURL es el origen de la web de Smarthome.
+const DefaultWebURL = "https://web.smarthome.personal.com.ar"
+
 // Config es la configuración del binario.
 type Config struct {
-	Token     string
-	BaseURL   string
-	DeviceUID string
-	ICEMode   string
+	Token         string
+	SessionCookie string
+	WebURL        string
+	BaseURL       string
+	DeviceUID     string
+	ICEMode       string
+	LocalAPIKey   string
 }
 
 // Load lee .env (si existe) y luego las variables de entorno.
@@ -25,10 +31,16 @@ func Load() Config {
 	loadDotEnv(".env")
 
 	cfg := Config{
-		Token:     os.Getenv("SMARTHOME_TOKEN"),
-		BaseURL:   os.Getenv("SMARTHOME_BASE_URL"),
-		DeviceUID: os.Getenv("SMARTHOME_DEVICE_UID"),
-		ICEMode:   strings.ToLower(os.Getenv("SMARTHOME_ICE_MODE")),
+		Token:         os.Getenv("SMARTHOME_TOKEN"),
+		SessionCookie: os.Getenv("SMARTHOME_SESSION_COOKIE"),
+		WebURL:        os.Getenv("SMARTHOME_WEB_URL"),
+		BaseURL:       os.Getenv("SMARTHOME_BASE_URL"),
+		DeviceUID:     os.Getenv("SMARTHOME_DEVICE_UID"),
+		ICEMode:       strings.ToLower(os.Getenv("SMARTHOME_ICE_MODE")),
+		LocalAPIKey:   os.Getenv("SMARTHOME_LOCAL_API_KEY"),
+	}
+	if cfg.WebURL == "" {
+		cfg.WebURL = DefaultWebURL
 	}
 	if cfg.BaseURL == "" {
 		cfg.BaseURL = DefaultBaseURL

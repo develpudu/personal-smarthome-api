@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -15,6 +14,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/develpudu/personal-smarthome-api/api/internal/auth"
 )
 
 // ErrUnauthorized indica token inválido o vencido.
@@ -23,7 +24,7 @@ var ErrUnauthorized = errors.New("token inválido o vencido (renovalo desde la w
 // Client habla con el BFF usando el header H-AccessToken.
 type Client struct {
 	baseURL   string
-	token     string
+	auth      auth.Source
 	deviceUID string
 	http      *http.Client
 }
@@ -32,37 +33,20 @@ type Client struct {
 // frente al BFF, igual que hace la web con su cookie deviceUID.
 // Si viene vacío se genera uno aleatorio (el BFF puede rechazarlo con
 // PhoneInfoNotExist en endpoints que requieren un terminal registrado).
-func NewClient(baseURL, token, deviceUID string) *Client {
+func NewClient(baseURL string, authSrc auth.Source, deviceUID string) *Client {
 	if deviceUID == "" {
 		deviceUID = newUUID()
 	}
 	return &Client{
 		baseURL:   strings.TrimRight(baseURL, "/"),
-		token:     token,
+		auth:      authSrc,
 		deviceUID: deviceUID,
 		http:      &http.Client{Timeout: 30 * time.Second},
 	}
 }
 
-// TokenExpiry decodifica el claim exp del JWT, sin validar la firma.
-// Devuelve el zero value si el token no es un JWT.
-func (c *Client) TokenExpiry() time.Time {
-	parts := strings.Split(c.token, ".")
-	if len(parts) != 3 {
-		return time.Time{}
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
-	if err != nil {
-		return time.Time{}
-	}
-	var claims struct {
-		Exp int64 `json:"exp"`
-	}
-	if err := json.Unmarshal(payload, &claims); err != nil || claims.Exp == 0 {
-		return time.Time{}
-	}
-	return time.Unix(claims.Exp, 0)
-}
+// TokenExpiry devuelve el vencimiento informativo del token actual.
+func (c *Client) TokenExpiry() time.Time { return c.auth.Expiry() }
 
 // Devices lista los dispositivos de la cuenta.
 func (c *Client) Devices(ctx context.Context) ([]Device, error) {
@@ -130,12 +114,29 @@ func (c *Client) post(ctx context.Context, path string, payload map[string]any, 
 	if err != nil {
 		return err
 	}
+
+	token, err := c.auth.Token(ctx)
+	if err != nil {
+		return err
+	}
+	err = c.doPost(ctx, path, body, token, out)
+	if errors.Is(err, ErrUnauthorized) {
+		// El token dejó de servir: renovar y reintentar una sola vez.
+		c.auth.Invalidate()
+		if newToken, terr := c.auth.Token(ctx); terr == nil && newToken != token {
+			return c.doPost(ctx, path, body, newToken, out)
+		}
+	}
+	return err
+}
+
+func (c *Client) doPost(ctx context.Context, path string, body []byte, token string, out any) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+path, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("H-AccessToken", c.token)
+	req.Header.Set("H-AccessToken", token)
 
 	resp, err := c.http.Do(req)
 	if err != nil {

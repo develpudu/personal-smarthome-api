@@ -14,13 +14,15 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/develpudu/personal-smarthome-api/api/internal/auth"
 	"github.com/develpudu/personal-smarthome-api/api/internal/config"
 	"github.com/develpudu/personal-smarthome-api/api/internal/scan"
 	"github.com/develpudu/personal-smarthome-api/api/internal/smarthome"
 	"github.com/develpudu/personal-smarthome-api/api/internal/stream"
 )
 
-const version = "0.2.0"
+// version se inyecta en build con -ldflags "-X main.version=...".
+var version = "dev"
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -64,7 +66,7 @@ comandos:
                                          transmite las cámaras por RTSP + snapshot
   version                                muestra la versión
 
-El token se toma de SMARTHOME_TOKEN (o de .env).
+El token se toma de SMARTHOME_TOKEN o SMARTHOME_SESSION_COOKIE (o de .env).
 `)
 }
 
@@ -76,12 +78,21 @@ func newLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
 }
 
-func loadClient() (config.Config, *smarthome.Client, error) {
+func loadClient() (config.Config, *smarthome.Client, auth.Source, *auth.MemorySource, error) {
 	cfg := config.Load()
-	if cfg.Token == "" {
-		return cfg, nil, errors.New("falta SMARTHOME_TOKEN (exportalo o ponelo en .env)")
+	memory := auth.NewMemory()
+
+	var primary auth.Source
+	switch {
+	case cfg.SessionCookie != "":
+		primary = auth.NewSessionCookie(cfg.WebURL, cfg.SessionCookie)
+	case cfg.Token != "":
+		primary = auth.NewStatic(cfg.Token)
+	default:
+		return cfg, nil, nil, memory, errors.New("falta SMARTHOME_TOKEN o SMARTHOME_SESSION_COOKIE (exportalo o ponelo en .env)")
 	}
-	return cfg, smarthome.NewClient(cfg.BaseURL, cfg.Token, cfg.DeviceUID), nil
+	src := auth.NewFallback(memory, primary)
+	return cfg, smarthome.NewClient(cfg.BaseURL, src, cfg.DeviceUID), src, memory, nil
 }
 
 func signalContext() (context.Context, context.CancelFunc) {
@@ -94,7 +105,7 @@ func runDevices(args []string) error {
 	category := fs.String("category", "", "filtra por categoría (Camera, Sensor, Gateway)")
 	_ = fs.Parse(args)
 
-	cfg, client, err := loadClient()
+	cfg, client, _, _, err := loadClient()
 	if err != nil {
 		return err
 	}
@@ -168,7 +179,7 @@ func runScan(args []string) error {
 		return err
 	}
 
-	_, client, err := loadClient()
+	_, client, _, _, err := loadClient()
 	if err != nil {
 		return err
 	}
@@ -219,7 +230,7 @@ func runStream(args []string) error {
 	snapshotTTL := fs.Duration("snapshot-ttl", time.Second, "caché del snapshot")
 	_ = fs.Parse(args)
 
-	cfg, client, err := loadClient()
+	cfg, client, authSrc, tokenSink, err := loadClient()
 	if err != nil {
 		return err
 	}
@@ -238,11 +249,15 @@ func runStream(args []string) error {
 		return errors.New("no se encontraron cámaras con ese filtro")
 	}
 
-	svc := stream.New(cfg, stream.Options{
+	svc := stream.New(client, stream.Options{
 		RTSPAddr:    *rtspAddr,
 		HTTPAddr:    *httpAddr,
 		FFmpegPath:  *ffmpegPath,
 		SnapshotTTL: *snapshotTTL,
+		ICEMode:     cfg.ICEMode,
+		AuthSource:  authSrc,
+		TokenSink:   tokenSink,
+		LocalAPIKey: cfg.LocalAPIKey,
 	}, newLogger())
 
 	for _, d := range selected {

@@ -4,6 +4,22 @@ Todos los cambios notables de este proyecto se documentan acá.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el versionado [SemVer](https://semver.org/lang/es/).
 
+## [0.3.0] - 2026-12-17
+
+### Agregado
+
+- Autorenovación del token (fase 6): `SessionCookieSource` consulta
+  `/api/auth/session` con la cookie de sesión y renueva solo cuando el BFF
+  rechaza el token (renovación reactiva, sin descartar por `exp`).
+- `POST /auth/token` para inyectar un token en caliente, con bookmarklet
+  documentado.
+- Reintento único de la request cuando el BFF responde 401, tras renovar.
+- Binarios para macOS, Linux y Windows (amd64/arm64) publicados en cada release.
+
+### Cambiado
+
+- La versión se inyecta en el build (`-X main.version`) en lugar de estar fija.
+
 ## [0.2.0] - 2026-12-15
 
 Primera release pública.
@@ -36,4 +52,5 @@ Primera release pública.
 - Solo video H264; el audio no se reenvía.
 - Sin autenticación en el RTSP local (pensado para LAN).
 
+[0.3.0]: https://github.com/develpudu/personal-smarthome-api/releases/tag/v0.3.0
 [0.2.0]: https://github.com/develpudu/personal-smarthome-api/releases/tag/v0.2.0

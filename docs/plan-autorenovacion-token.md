@@ -1,7 +1,7 @@
 # Plan: autorenovación del token (fase 6)
 
-Estado: **planificado, no implementado**. La v0.2.0 funciona con token manual
-(renovación a mano desde la web de Smarthome).
+Estado: **implementado en v0.3.0** (opciones A + D). Las opciones B (SSO directo)
+y C (refresh token del IdP) quedan fuera de alcance hasta que haga falta.
 
 ## Decisiones ya tomadas
 
