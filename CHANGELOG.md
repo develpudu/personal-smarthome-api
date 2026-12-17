@@ -4,6 +4,21 @@ Todos los cambios notables de este proyecto se documentan acá.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el versionado [SemVer](https://semver.org/lang/es/).
 
+## [0.3.1] - 2026-12-17
+
+### Corregido
+
+- Si `SMARTHOME_SESSION_COOKIE` no devolvía token, la API fallaba en vez de
+  usar `SMARTHOME_TOKEN`. Ahora las fuentes se prueban en cadena
+  (memoria → cookie de sesión → token manual).
+- `SMARTHOME_SESSION_COOKIE` acepta el valor solo o un Cookie header completo
+  (útil cuando NextAuth divide la cookie en `.0`, `.1`, ...).
+- Mensaje más claro cuando la cookie de sesión está vencida o incompleta.
+
+### Documentación
+
+- Demo grabada con asciinema y captura de las cámaras servidas por RTSP.
+
 ## [0.3.0] - 2026-12-17
 
 ### Agregado
@@ -52,5 +67,6 @@ Primera release pública.
 - Solo video H264; el audio no se reenvía.
 - Sin autenticación en el RTSP local (pensado para LAN).
 
+[0.3.1]: https://github.com/develpudu/personal-smarthome-api/releases/tag/v0.3.1
 [0.3.0]: https://github.com/develpudu/personal-smarthome-api/releases/tag/v0.3.0
 [0.2.0]: https://github.com/develpudu/personal-smarthome-api/releases/tag/v0.2.0
