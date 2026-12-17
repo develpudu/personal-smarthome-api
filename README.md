@@ -4,7 +4,15 @@ API en Go que conecta con Personal Smarthome (WebRTC/KVS) y expone las cámaras
 como streams RTSP locales, con snapshot JPEG y health check, para Homebridge u
 cualquier otro consumidor (VLC, NVR, Frigate, Scrypted, Home Assistant, etc.).
 
-Estado: fases 1–5 implementadas. Autorenovación del token (fase 6) pendiente.
+![demo](docs/demo.gif)
+
+_Grabado con asciinema: `asciinema play docs/demo.cast`._
+
+![Las 4 cámaras por RTSP en un visor RTSP](docs/screenshot-cameras.png)
+
+_Las 4 cámaras servidas por RTSP, vistas desde un cliente RTSP._
+
+Estado: fases 1–6 implementadas (autorenovación opcional con cookie de sesión).
 
 ## Estructura
 
@@ -168,7 +176,7 @@ O con la imagen publicada:
 docker run -d --name personal-smarthome-api \
   --env-file api/.env \
   -p 8554:8554 -p 8080:8080 \
-  ghcr.io/develpudu/personal-smarthome-api:0.2.0
+  ghcr.io/develpudu/personal-smarthome-api:0.3.0
 ```
 
 El compose usa `api/.env` para el token y publica 8554/tcp (RTSP) y 8080/tcp
