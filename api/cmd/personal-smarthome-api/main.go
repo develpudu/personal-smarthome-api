@@ -82,16 +82,17 @@ func loadClient() (config.Config, *smarthome.Client, auth.Source, *auth.MemorySo
 	cfg := config.Load()
 	memory := auth.NewMemory()
 
-	var primary auth.Source
-	switch {
-	case cfg.SessionCookie != "":
-		primary = auth.NewSessionCookie(cfg.WebURL, cfg.SessionCookie)
-	case cfg.Token != "":
-		primary = auth.NewStatic(cfg.Token)
-	default:
+	sources := []auth.Source{memory}
+	if cfg.SessionCookie != "" {
+		sources = append(sources, auth.NewSessionCookie(cfg.WebURL, cfg.SessionCookie))
+	}
+	if cfg.Token != "" {
+		sources = append(sources, auth.NewStatic(cfg.Token))
+	}
+	if len(sources) == 1 {
 		return cfg, nil, nil, memory, errors.New("falta SMARTHOME_TOKEN o SMARTHOME_SESSION_COOKIE (exportalo o ponelo en .env)")
 	}
-	src := auth.NewFallback(memory, primary)
+	src := auth.NewChain(sources...)
 	return cfg, smarthome.NewClient(cfg.BaseURL, src, cfg.DeviceUID), src, memory, nil
 }
 

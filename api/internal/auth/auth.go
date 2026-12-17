@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -32,21 +33,24 @@ type Source interface {
 }
 
 // StaticSource devuelve siempre el mismo token (modo manual).
-type StaticSource struct{ token string }
+type StaticSource struct {
+	token   string
+	invalid atomic.Bool
+}
 
 // NewStatic crea un source con un token fijo.
 func NewStatic(token string) *StaticSource { return &StaticSource{token: token} }
 
 // Token devuelve el token fijo.
 func (s *StaticSource) Token(context.Context) (string, error) {
-	if s.token == "" {
+	if s.invalid.Load() || s.token == "" {
 		return "", ErrNoToken
 	}
 	return s.token, nil
 }
 
-// Invalidate no hace nada: el token fijo solo cambia reiniciando el proceso.
-func (s *StaticSource) Invalidate() {}
+// Invalidate marca el token fijo como rechazado.
+func (s *StaticSource) Invalidate() { s.invalid.Store(true) }
 
 // Describe identifica el source.
 func (s *StaticSource) Describe() string { return "static" }
@@ -110,8 +114,13 @@ type SessionCookieSource struct {
 }
 
 // NewSessionCookie crea el source. webURL es el origen de la web, por ejemplo
-// https://web.smarthome.personal.com.ar.
+// https://web.smarthome.personal.com.ar. cookie puede ser el valor solo o un
+// Cookie header completo (varias cookies separadas por "; ").
 func NewSessionCookie(webURL, cookie string) *SessionCookieSource {
+	cookie = strings.TrimSpace(cookie)
+	if cookie != "" && !strings.Contains(cookie, "=") {
+		cookie = "__Secure-next-auth.session-token=" + cookie
+	}
 	return &SessionCookieSource{
 		webURL: strings.TrimRight(webURL, "/"),
 		cookie: cookie,
@@ -180,7 +189,7 @@ func (s *SessionCookieSource) fetch(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("sesión: respuesta inválida: %w", err)
 	}
 	if out.Token == "" {
-		return "", fmt.Errorf("%w: la cookie de sesión no devolvió token (¿vencida?)", ErrNoToken)
+		return "", fmt.Errorf("%w: la cookie de sesión no devolvió token (¿vencida o incompleta? si NextAuth la dividió, incluí .0, .1, ... separadas por \"; \")", ErrNoToken)
 	}
 	return out.Token, nil
 }
@@ -219,6 +228,60 @@ func (f *FallbackSource) Expiry() time.Time {
 		return exp
 	}
 	return f.primary.Expiry()
+}
+
+// ChainSource prueba varios sources en orden y devuelve el primero que
+// entregue un token. Sirve para combinar memoria -> cookie de sesión -> token
+// manual: si la cookie no sirve, el token manual sigue funcionando.
+type ChainSource struct {
+	sources []Source
+}
+
+// NewChain arma la cadena en el orden indicado.
+func NewChain(sources ...Source) *ChainSource {
+	return &ChainSource{sources: sources}
+}
+
+// Token devuelve el primer token disponible.
+func (c *ChainSource) Token(ctx context.Context) (string, error) {
+	var errs []error
+	for _, src := range c.sources {
+		token, err := src.Token(ctx)
+		if err == nil {
+			return token, nil
+		}
+		errs = append(errs, err)
+	}
+	if len(errs) == 0 {
+		return "", ErrNoToken
+	}
+	return "", errors.Join(errs...)
+}
+
+// Invalidate invalida todos los sources de la cadena.
+func (c *ChainSource) Invalidate() {
+	for _, src := range c.sources {
+		src.Invalidate()
+	}
+}
+
+// Describe identifica la cadena.
+func (c *ChainSource) Describe() string {
+	names := make([]string, 0, len(c.sources))
+	for _, src := range c.sources {
+		names = append(names, src.Describe())
+	}
+	return "chain(" + strings.Join(names, ">") + ")"
+}
+
+// Expiry devuelve el primer vencimiento conocido.
+func (c *ChainSource) Expiry() time.Time {
+	for _, src := range c.sources {
+		if exp := src.Expiry(); !exp.IsZero() {
+			return exp
+		}
+	}
+	return time.Time{}
 }
 
 // Expiry decodifica el claim exp de un JWT sin validar la firma.

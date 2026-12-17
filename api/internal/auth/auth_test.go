@@ -86,10 +86,10 @@ func TestTokenVencidoSigueDisponible(t *testing.T) {
 	}
 }
 
-func TestFallbackSource(t *testing.T) {
+func TestChainSource(t *testing.T) {
 	primary := NewStatic("primario")
 	memory := NewMemory()
-	src := NewFallback(memory, primary)
+	src := NewChain(memory, primary)
 	ctx := context.Background()
 
 	if got, _ := src.Token(ctx); got != "primario" {
@@ -100,7 +100,20 @@ func TestFallbackSource(t *testing.T) {
 		t.Fatalf("Token() = %q", got)
 	}
 	src.Invalidate()
-	if got, _ := src.Token(ctx); got != "primario" {
-		t.Fatalf("Token() = %q", got)
+	if _, err := src.Token(ctx); err == nil {
+		t.Fatal("se esperaba error tras invalidar todos los sources")
+	}
+}
+
+func TestChainSourceCaeAlSiguiente(t *testing.T) {
+	// Un source que falla no debe impedir el token manual.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+
+	src := NewChain(NewSessionCookie(srv.URL, "sid=vacia"), NewStatic("manual"))
+	if got, err := src.Token(context.Background()); err != nil || got != "manual" {
+		t.Fatalf("Token() = %q, %v", got, err)
 	}
 }
